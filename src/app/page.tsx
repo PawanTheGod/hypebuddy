@@ -1,103 +1,166 @@
-import Image from "next/image";
-
+"use client";
+import { useState, useRef, useEffect } from "react";
+import ParticlesBackground from "./ParticlesBackground";
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const [messages, setMessages] = useState<{ sender: "user" | "bot"; text: string }[]>([]);
+  const [input, setInput] = useState("");
+  const [isTyping, setIsTyping] = useState(false);
+  const [personality, setPersonality] = useState("funny");
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isTyping]);
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      setMousePos({ x: e.clientX, y: e.clientY });
+    };
+    window.addEventListener("mousemove", handleMouseMove);
+    return () => window.removeEventListener("mousemove", handleMouseMove);
+  }, []);
+  
+  const sendMessage = async () => {
+    if (!input.trim()) return;
+    setMessages((prev) => [...prev, { sender: "user", text: input }]);
+    setInput("");
+    setIsTyping(true);
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: input, personality }),
+      });
+
+      if (!res.body) throw new Error("No response body");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let botMessage = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const parts = buffer.split("}\n");
+        for (let i = 0; i < parts.length - 1; i++) {
+          const chunk = parts[i] + "}";
+          try {
+            const parsed = JSON.parse(chunk);
+            botMessage += parsed.response || "";
+            setMessages((prev) => [
+              ...prev.filter((m) => m.sender !== "bot"),
+              { sender: "bot", text: botMessage },
+            ]);
+          } catch {}
+        }
+        buffer = parts[parts.length - 1];
+      }
+
+      if (buffer.trim()) {
+        try {
+          const parsed = JSON.parse(buffer);
+          botMessage += parsed.response || "";
+          setMessages((prev) => [
+            ...prev.filter((m) => m.sender !== "bot"),
+            { sender: "bot", text: botMessage },
+          ]);
+        } catch {}
+      }
+    } catch (err) {
+      console.error("Error:", err);
+      setMessages((prev) => [...prev, { sender: "bot", text: "[Error receiving message]" }]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  return (
+    <div className="relative z-10">
+      <ParticlesBackground />
+    <div
+      style={{
+        background: `radial-gradient(circle at ${mousePos.x}px ${mousePos.y}px, rgba(58, 0, 128, 0.4), rgba(0, 0, 0, 0.9))`,
+        transition: "background 0.1s ease",
+      }}
+      className="flex flex-col items-center justify-center min-h-screen p-4 text-white relative overflow-hidden"
+    >
+      {/* Luxury blur overlay */}
+      <div className="absolute inset-0 backdrop-blur-md bg-black/30 z-0" />
+
+      {/* Content wrapper */}
+      <div className="z-10 w-full flex flex-col items-center">
+        <h1 className="text-4xl font-extrabold mb-6 bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 text-transparent bg-clip-text animate-pulse">
+          🤖 HypeBuddy by PawanTheGod
+        </h1>
+
+        <select
+          value={personality}
+          onChange={(e) => setPersonality(e.target.value)}
+          className="mb-4 p-2 rounded-lg bg-gray-800 text-white border border-purple-500 shadow-md"
+        >
+          <option value="funny">Funny</option>
+          <option value="wise">Wise</option>
+          <option value="savage">Savage</option>
+        </select>
+
+        <div className="w-full max-w-4xl h-[calc(100vh-200)] bg-black bg-opacity-40 p-4 rounded-xl overflow-y-auto scrollbar-thin scrollbar-thumb-purple-500 scrollbar-track-gray-700 mb-4 backdrop-blur-md border border-purple-700 shadow-inner">
+          {messages.map((msg, i) => (
+            <div
+              key={i}
+              className={`mb-4 max-w-[80%] p-4 rounded-xl break-words flex items-start gap-3 animate-fade-in ${
+                msg.sender === "user"
+                  ? "bg-blue-500/30 border border-blue-400 ml-auto text-right flex-row-reverse"
+                  : "bg-purple-500/30 border border-purple-400 mr-auto text-left shadow-lg"
+              }`}
+            >
+              <img
+                src={msg.sender === "user" ? "/user.png" : "/bot.png"}
+                alt="avatar"
+                className="w-8 h-8 rounded-full ring-2 ring-offset-2 ring-white"
+              />
+              <span className="text-sm">{msg.text}</span>
+            </div>
+          ))}
+          {isTyping && (
+            <div className="mb-4 max-w-[80%] p-4 rounded-xl bg-purple-700/30 mr-auto text-left flex items-center gap-2 animate-pulse">
+              <img src="/bot.png" alt="bot" className="w-8 h-8 rounded-full ring-2 ring-purple-400" />
+              <div className="flex gap-1">
+                <div className="w-2 h-2 bg-white rounded-full animate-bounce" />
+                <div className="w-2 h-2 bg-white rounded-full animate-bounce delay-100" />
+                <div className="w-2 h-2 bg-white rounded-full animate-bounce delay-200" />
+              </div>
+            </div>
+          )}
+          <div ref={messagesEndRef} />
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
+
+        <div className="flex w-full max-w-md sticky bottom-4">
+          <input
+            className="flex-1 p-4 rounded-l-xl bg-gray-800 text-white focus:outline-none focus:ring-2 focus:ring-purple-500 placeholder:text-gray-400"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+            placeholder="Type your message..."
+            disabled={isTyping}
           />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+          <button
+            onClick={sendMessage}
+            disabled={isTyping}
+            className={`p-4 rounded-r-xl ${
+              isTyping ? "bg-purple-300 cursor-not-allowed" : "bg-purple-600 hover:bg-purple-700"
+            } text-white font-semibold transition-all duration-200`}
+          >
+            Send
+          </button>
+          
+        </div>
+      </div>
+    </div>
     </div>
   );
 }
